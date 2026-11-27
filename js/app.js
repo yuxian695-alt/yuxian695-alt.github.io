@@ -17,7 +17,7 @@ const store = {
 const opts = {
   font: store.get('font', 24),
   showKo: store.get('showKo', true),
-  preview: store.get('preview', true),
+  preview: store.get('preview', false),
   model: params.get('model') || store.get('model', 'std'),
   course: store.get('course', ''),
 };
@@ -387,6 +387,9 @@ async function setupModel({ allowDownload = false, fromBoot = false } = {}) {
       text.textContent = (fetching ? `正在下载翻译模型 ${p}%` : `正在载入翻译模型 ${p}%`) + (fetching ? '（只下载这一次）' : '');
     });
     store.set('loadingModel', null);
+    // 先翻一句热身：第一次要编译显卡程序，比较慢，别让老师的第一句等
+    text.textContent = '翻译模型热身中…';
+    try { await translator.translate('안녕하세요.'); } catch {}
     setup.hidden = true;
     loadMs = Math.round(performance.now() - started);
     refreshMtStatus();

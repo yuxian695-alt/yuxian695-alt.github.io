@@ -21,12 +21,23 @@ const SHOTS = [
   ['이거 시험에 나오니까 잘 적어 두세요', '这个考试会考，大家好好记下来。'],
 ];
 
-export function buildMessages(ko, hitTerms = []) {
-  let system = SYSTEM;
-  if (hitTerms.length) system += '\n这些词必须用指定译名：' + hitTerms.map((t) => `${t.source}＝${t.target}`).join('；');
-  const messages = [{ role: 'system', content: system }];
-  for (const [k, z] of SHOTS) messages.push({ role: 'user', content: k }, { role: 'assistant', content: z });
-  messages.push({ role: 'user', content: ko });
+// 测试用的开关：?shots=0 不给例句；?ctx=0 不带上文
+const URLP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+export const USE_SHOTS = URLP.get('shots') !== '0';
+export const USE_CONTEXT = URLP.has('ctx') ? URLP.get('ctx') !== '0' : true;
+
+/** 发给模型的这句话。术语提示放在句子后面（放在系统提示里会让每句的开头都不一样，没法接着上文算）。 */
+export function userContent(ko, hitTerms = []) {
+  if (!hitTerms.length) return ko;
+  return ko + '\n（术语：' + hitTerms.map((t) => `${t.source}＝${t.target}`).join('；') + '）';
+}
+
+/** history：前面几句 [{user, out}]，让模型知道上文；也让它接着上次算到的地方算，不用每句从头读一遍。 */
+export function buildMessages(content, history = []) {
+  const messages = [{ role: 'system', content: SYSTEM }];
+  if (USE_SHOTS) for (const [k, z] of SHOTS) messages.push({ role: 'user', content: k }, { role: 'assistant', content: z });
+  for (const h of history) messages.push({ role: 'user', content: h.user }, { role: 'assistant', content: h.out });
+  messages.push({ role: 'user', content });
   return messages;
 }
 
@@ -77,6 +88,7 @@ export class Translator {
     this.modelId = null;
     this.ready = false;
     this.inWorker = false;
+    this.history = [];
   }
 
   appConfig() {
@@ -117,6 +129,7 @@ export class Translator {
     }
     this.model = model;
     this.modelId = id;
+    this.history = [];
     this.ready = true;
   }
 
@@ -131,10 +144,24 @@ export class Translator {
   }
 
   /** 翻译一句。onPartial(已经出来的那部分译文)。返回 {zh, ms}。 */
-  async translate(ko, { terms = [], onPartial } = {}) {
+  /** 上文清空（比如换了一节课）。 */
+  resetContext() {
+    this.history = [];
+  }
+
+  /**
+   * 翻译一句。onPartial(已经出来的那部分译文)。返回 {zh, ms, firstMs}。
+   * context：把这句记进上文（定下来的句子用；“正在说”的预览不用）。
+   */
+  async translate(ko, { terms = [], onPartial, context = false } = {}) {
     if (!this.ready) throw new Error('模型还没加载好');
+    const useCtx = context && USE_CONTEXT;
+    const content = userContent(ko, termsIn(ko, terms));
+    const history = useCtx ? this.history : [];
+    // 不带上文的这一次会把模型那边的上文冲掉：下次从短的开头算，比从头读一长串上文快
+    if (!useCtx) this.history = [];
     const req = {
-      messages: buildMessages(ko, termsIn(ko, terms)),
+      messages: buildMessages(content, history),
       stream: true,
       temperature: 0,
       top_p: 0.01,
@@ -144,18 +171,34 @@ export class Translator {
     const t0 = performance.now();
     let first = 0;
     let text = '';
-    const stream = await this.engine.chat.completions.create(req);
-    for await (const chunk of stream) {
-      const d = chunk.choices?.[0]?.delta?.content || '';
-      if (!d) continue;
-      if (!first) first = performance.now() - t0;
-      text += d;
-      // 译文只要一行：正文里出现换行就停，省时间（Qwen3 开头那段空的 <think></think> 不算）
-      const visible = text.replace(/<think>[\s\S]*?<\/think>/g, '');
-      if (!/<think>/.test(visible) && visible.trim().includes('\n')) { this.interrupt(); break; }
-      onPartial?.(cleanTranslation(text));
+    let finish = null;
+    let cut = false;
+    try {
+      const stream = await this.engine.chat.completions.create(req);
+      for await (const chunk of stream) {
+        const c = chunk.choices?.[0];
+        if (c?.finish_reason) finish = c.finish_reason;
+        const d = c?.delta?.content || '';
+        if (!d) continue;
+        if (!first) first = performance.now() - t0;
+        text += d;
+        // 译文只要一行：正文里出现换行就停，省时间（Qwen3 开头那段空的 <think></think> 不算）
+        const visible = text.replace(/<think>[\s\S]*?<\/think>/g, '');
+        if (!/<think>/.test(visible) && visible.trim().includes('\n')) { cut = true; this.interrupt(); break; }
+        onPartial?.(cleanTranslation(text));
+      }
+    } finally {
+      if (useCtx) {
+        // 正常说完才能接着算；被打断的话，模型那边的上文已经对不上了，下次从头来（上文也清空，免得从头读太长）
+        if (!cut && finish === 'stop') {
+          this.history = [...history, { user: content, out: text }];
+          if (this.history.length >= 16) this.history = [];
+        } else {
+          this.history = [];
+        }
+      }
     }
-    return { zh: cleanTranslation(text), ms: Math.round(performance.now() - t0), firstMs: Math.round(first) };
+    return { zh: cleanTranslation(text), ms: Math.round(performance.now() - t0), firstMs: Math.round(first), finish };
   }
 }
 
@@ -198,7 +241,7 @@ export class TranslateQueue {
     if (!job) return;
     this.running = job;
     try {
-      const r = await this.tr.translate(job.ko, { terms: this.getTerms(), onPartial: job.onPartial });
+      const r = await this.tr.translate(job.ko, { terms: this.getTerms(), onPartial: job.onPartial, context: !job.preview });
       // 预览被新句子打断时，结果不要
       if (!(job.preview && this.finals.length)) job.onDone?.(r);
     } catch (e) {

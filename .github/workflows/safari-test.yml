@@ -7,6 +7,18 @@ on:
         description: '要测的模型 key（JSON 数组）'
         required: false
         default: '["std"]'
+      modes:
+        description: '每个模型测哪几种设置（JSON 数组，比如 ["worker","noworker","ctx=0"]）'
+        required: false
+        default: '["worker"]'
+      safari:
+        description: '也在 Safari 里跑一遍（没显卡，只测兼容性）'
+        type: boolean
+        default: true
+      base:
+        description: '测哪个网址（留空 = 这台电脑上的副本；填 https://yuxian695-alt.github.io/ 测线上）'
+        required: false
+        default: ''
 
 jobs:
   sizes:
@@ -25,11 +37,8 @@ jobs:
       matrix:
         model: ${{ fromJSON(inputs.models) }}
         browser: [chrome]
-        mode: [worker, noworker]
-        include:
-          - browser: safari
-            model: std
-            mode: worker
+        mode: ${{ fromJSON(inputs.modes) }}
+        include: ${{ fromJSON(inputs.safari && '[{"browser":"safari","model":"std","mode":"worker"}]' || '[]') }}
     steps:
       - uses: actions/checkout@v4
       - name: 准备
@@ -41,4 +50,6 @@ jobs:
           sleep 2
           curl -sI http://localhost:8000/index.html | head -1
       - name: 测
-        run: python3 ci/browser_test.py ${{ matrix.browser }} ${{ matrix.model }} ${{ matrix.mode }}
+        env:
+          BASE_URL: ${{ inputs.base }}
+        run: python3 ci/browser_test.py ${{ matrix.browser }} ${{ matrix.model }} "${{ matrix.mode }}"

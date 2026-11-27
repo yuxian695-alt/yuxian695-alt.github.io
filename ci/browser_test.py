@@ -1,6 +1,6 @@
 """在 GitHub 的苹果电脑上用真浏览器打开网页测试。
 
-用法：python3 ci/browser_test.py <safari|chrome> <模型 key> [noworker]
+用法：python3 ci/browser_test.py <safari|chrome> <模型 key> [worker | noworker | ctx=0&shots=0 …]
 - 先测能力（有没有 WebGPU / 语音识别）
 - 再跑 bench.html：加载模型、翻 24 句，打印 RESULT_JSON
 - 再跑 index.html?demo：模拟老师说话（真的断句、真的翻译），打印 DEMO_JSON
@@ -12,8 +12,10 @@ from selenium import webdriver
 
 browser = sys.argv[1]
 key = sys.argv[2] if len(sys.argv) > 2 else "std"
-extra = "&noworker" if "noworker" in sys.argv[3:] else ""
-BASE = "http://localhost:8000/"
+mode = sys.argv[3] if len(sys.argv) > 3 else "worker"
+extra = "" if mode in ("worker", "") else "&" + mode  # 比如 noworker、ctx=0&shots=0
+import os
+BASE = os.environ.get("BASE_URL") or "http://localhost:8000/"
 
 if browser == "chrome":
     o = webdriver.ChromeOptions()

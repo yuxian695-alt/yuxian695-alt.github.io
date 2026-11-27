@@ -58,12 +58,12 @@ async function run(key) {
   result.inWorker = tr.inWorker;
   result.loadMs = Math.round(performance.now() - t0);
   log(`模型 ${tr.modelId} 加载 ${(result.loadMs / 1000).toFixed(1)} 秒（${tr.inWorker ? '后台线程' : '页面线程'}）`);
-  await tr.translate('안녕하세요.'); // 预热
+  await tr.translate('안녕하세요.'); // 预热（第一次要编译显卡程序，比较慢）
   const rows = [];
   const tbody = $('rows');
   for (const { ko, zh } of BENCH) {
-    const r = await tr.translate(ko);
-    rows.push({ ko, ref: zh, out: r.zh, ms: r.ms, firstMs: r.firstMs });
+    const r = await tr.translate(ko, { context: true });
+    rows.push({ ko, ref: zh, out: r.zh, ms: r.ms, firstMs: r.firstMs, finish: r.finish });
     const tr_ = document.createElement('tr');
     tr_.innerHTML = '<td></td><td></td><td></td><td class="n"></td>';
     tr_.children[0].textContent = ko;
@@ -76,6 +76,7 @@ async function run(key) {
   result.chrf = chrf(rows.map((r) => r.out), rows.map((r) => r.ref));
   result.medianMs = median(rows.map((r) => r.ms));
   result.medianFirstMs = median(rows.map((r) => r.firstMs));
+  result.flags = location.search;
   result.ok = true;
   $('summary').textContent = `${model.label}模型：chrF ${result.chrf.toFixed(1)}，每句中位数 ${(result.medianMs / 1000).toFixed(2)} 秒（第一个字 ${(result.medianFirstMs / 1000).toFixed(2)} 秒），加载 ${(result.loadMs / 1000).toFixed(1)} 秒`;
   await tr.unload();
