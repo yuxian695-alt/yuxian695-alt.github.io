@@ -7,6 +7,26 @@ const KOREAN_ENDS = ['다', '요', '죠', '까'];
 const FILLERS = new Set(['음', '어', '그', '아', '에', '네', '예', '음음', '어어', 'uh', 'um']);
 
 export const chars = (s) => Array.from(s);
+
+const hasBatchimB = (syl) => {
+  const c = syl.codePointAt(0) - 0xac00;
+  return c >= 0 && c < 11172 && c % 28 === 17; // 收音是 ㅂ：합니까、갑니까
+};
+
+/**
+ * 这个韩语词是不是一句话的结尾（…다 / …요 / …죠 / …까）。
+ * 排除常见的“看着像结尾其实没说完”：-보다（比……）、-니까（因为……），但 -습니까/-ㅂ니까 是问句结尾。
+ */
+export function isKoreanSentenceEnd(word) {
+  if (!KOREAN_ENDS.some((e) => word.endsWith(e))) return false;
+  if (word.endsWith('보다')) return false;
+  if (word.endsWith('니까')) {
+    const cs = chars(word);
+    const before = cs[cs.length - 3];
+    return !!before && hasBatchimB(before);
+  }
+  return true;
+}
 export const prefix = (s, n) => chars(s).slice(0, n).join('');
 export const isLetter = (ch) => LETTER.test(ch);
 export function letterCount(text) {
@@ -142,8 +162,7 @@ export function lastSentenceEnd(text, minLetters = 10, limit = undefined) {
       // “3.5” 这种数字里的点不算；后面是空格、结尾或中日韩文字才算
       boundary = next === null ? true : next === ' ' || (!isAscii(next) && isLetter(next));
     } else if (next === ' ' && i - wordStart >= 1) {
-      const word = cs.slice(wordStart, i + 1).join('');
-      boundary = KOREAN_ENDS.some((e) => word.endsWith(e));
+      boundary = isKoreanSentenceEnd(cs.slice(wordStart, i + 1).join(''));
     }
     if (boundary && letters >= minLetters && i + 1 <= lim) best = i + 1;
     if (ch === ' ') wordStart = i + 1;

@@ -4,9 +4,9 @@ import { cleanTranslation, letterCount, termsIn } from './text.js';
 
 // 可选的模型。mb 是大概的下载大小。chrf 是在 24 句课堂讲话上和参考译文的接近程度（越高越准，见 bench.html）。
 export const MODELS = [
-  { key: 'std', label: '标准', base: 'Qwen3.5-2B', think: true, mb: 1300, desc: '推荐：准确和速度比较平衡' },
-  { key: 'best', label: '更准', base: 'Qwen3-4B', think: true, mb: 2300, desc: '最准，但下载更大、每句慢一些；iPad 内存紧时可能打不开' },
-  { key: 'small', label: '省内存', base: 'Qwen2.5-1.5B-Instruct', think: false, mb: 900, desc: '最小，前两个打不开时用；准确度低一些' },
+  { key: 'std', label: '标准', base: 'Qwen3.5-2B', think: true, mb: 1060, desc: '推荐：准确和速度比较平衡' },
+  { key: 'best', label: '更准', base: 'Qwen3-4B', think: true, mb: 2260, desc: '最准，但下载更大、每句慢一些；iPad 内存紧时可能打不开' },
+  { key: 'small', label: '省内存', base: 'Qwen2.5-1.5B-Instruct', think: false, mb: 870, desc: '最小，前两个打不开时用；准确度低一些' },
 ];
 
 export const SYSTEM =
@@ -52,6 +52,23 @@ export async function probeGPU() {
   }
 }
 
+/** 后台线程里能不能用显卡（Safari 有的版本不行）。 */
+function workerHasWebGPU() {
+  return new Promise((resolve) => {
+    let w;
+    try {
+      const url = URL.createObjectURL(new Blob(['postMessage(!!(self.navigator && self.navigator.gpu))'], { type: 'text/javascript' }));
+      w = new Worker(url);
+      const done = (v) => { clearTimeout(timer); try { w.terminate(); } catch {} resolve(v); };
+      const timer = setTimeout(() => done(false), 3000);
+      w.onmessage = (e) => done(!!e.data);
+      w.onerror = () => done(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 export class Translator {
   constructor() {
     this.engine = null;
@@ -80,12 +97,20 @@ export class Translator {
     const cfg = { appConfig: this.appConfig(), initProgressCallback: (r) => onProgress?.(r) };
     // Safari 有的版本后台线程里没有 WebGPU：那就在页面里跑
     const forceMain = new URLSearchParams(location.search).has('noworker');
-    const workerHasGPU = !forceMain && typeof WorkerNavigator !== 'undefined' && 'gpu' in WorkerNavigator.prototype;
-    if (workerHasGPU) {
+    this.engine = null;
+    if (!forceMain && (await workerHasWebGPU())) {
       const worker = new Worker(new URL('./mt-worker.js', import.meta.url), { type: 'module' });
-      this.engine = await webllm.CreateWebWorkerMLCEngine(worker, id, cfg);
-      this.inWorker = true;
-    } else {
+      try {
+        this.engine = await webllm.CreateWebWorkerMLCEngine(worker, id, cfg);
+        this.inWorker = true;
+      } catch (e) {
+        worker.terminate();
+        // 后台线程里显卡用不了：换到页面里跑；下载断了之类的错误照常报出去
+        if (!/webgpu|adapter|gpu|worker/i.test(String(e && (e.message || e)))) throw e;
+        console.warn('worker WebGPU failed, using main thread', e);
+      }
+    }
+    if (!this.engine) {
       this.engine = await webllm.CreateMLCEngine(id, cfg);
       this.inWorker = false;
     }
@@ -124,8 +149,9 @@ export class Translator {
       if (!d) continue;
       if (!first) first = performance.now() - t0;
       text += d;
-      // 译文只要一行：出现换行就停，省时间
-      if (text.trim().includes('\n')) { this.interrupt(); break; }
+      // 译文只要一行：正文里出现换行就停，省时间（Qwen3 开头那段空的 <think></think> 不算）
+      const visible = text.replace(/<think>[\s\S]*?<\/think>/g, '');
+      if (!/<think>/.test(visible) && visible.trim().includes('\n')) { this.interrupt(); break; }
       onPartial?.(cleanTranslation(text));
     }
     return { zh: cleanTranslation(text), ms: Math.round(performance.now() - t0), firstMs: Math.round(first) };

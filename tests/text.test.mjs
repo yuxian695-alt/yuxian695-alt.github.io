@@ -117,3 +117,11 @@ test('worthRetranslating', () => {
   assert.ok(T.worthRetranslating('가격이', '가격이 오르면'));
   assert.ok(T.worthRetranslating('가격이', '가격은'));
 });
+
+test('Korean sentence-end words', () => {
+  for (const w of ['배웁니다', '그렇죠', '하세요', '합니까', '있습니까', '할까']) assert.ok(T.isKoreanSentenceEnd(w), w);
+  for (const w of ['한계수익보다', '하니까', '쉬우니까', '그리고', '배웠는데']) assert.ok(!T.isKoreanSentenceEnd(w), w);
+  // “比……”和“因为……”后面不切
+  const t = '한계비용이 한계수익보다 크면 기업은 생산을 줄이는 게 합리적이에요 이 부분은 헷갈리기 쉬우니까 꼭';
+  assert.equal(cut(t, T.lastSentenceEnd(t)), '한계비용이 한계수익보다 크면 기업은 생산을 줄이는 게 합리적이에요');
+});
