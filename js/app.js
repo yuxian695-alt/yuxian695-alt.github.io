@@ -18,7 +18,7 @@ const opts = {
   font: store.get('font', 24),
   showKo: store.get('showKo', true),
   preview: store.get('preview', false),
-  model: params.get('model') || store.get('model', 'std'),
+  model: params.get('model') || store.get('model', 'best'),
   course: store.get('course', ''),
 };
 const modelOf = (key) => MODELS.find((m) => m.key === key) || MODELS[0];
@@ -123,7 +123,7 @@ function refreshMtStatus() {
   const last = timings.slice(-5).map((x) => x.ms);
   const med = T.median(last);
   const backlog = queue.pending;
-  let s = `翻译：${modelOf(opts.model).label}模型`;
+  let s = `翻译（${modelOf(opts.model).label}）`;
   if (med) s += ` · 每句约 ${(med / 1000).toFixed(1)} 秒`;
   if (backlog > 1) s += ` · 排队 ${backlog - 1} 句`;
   setMtStatus(s);
@@ -338,7 +338,7 @@ $('termsSave').onclick = () => { store.set(termsKey(opts.course), $('termsText')
 
 // ---------- 翻译模型 ----------
 let loading = false;
-const SMALLER = { best35: 'std', best: 'std', std: 'small' };
+const SMALLER = { max: 'best', best: 'std', std: 'small' };
 
 async function setupModel({ allowDownload = false, fromBoot = false } = {}) {
   if (loading) return;
@@ -440,7 +440,7 @@ function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<
 $('btnSettings').onclick = async () => {
   const box = $('modelChoices');
   box.replaceChildren();
-  for (const m of MODELS.filter((x) => !x.hidden || x.key === opts.model)) {
+  for (const m of MODELS) {
     const have = gpu?.ok ? await translator.isDownloaded(m, gpu.f16) : false;
     const lab = document.createElement('label');
     lab.className = 'choice';

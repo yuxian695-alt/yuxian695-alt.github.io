@@ -85,6 +85,6 @@ async function run(key) {
 
 const sel = $('model');
 for (const m of MODELS) sel.append(Object.assign(document.createElement('option'), { value: m.key, textContent: `${m.label}（约 ${(m.mb / 1000).toFixed(1)} GB）` }));
-sel.value = params.get('model') || 'std';
+sel.value = params.get('model') || 'best';
 $('go').onclick = () => { $('go').disabled = true; run(sel.value); };
 if (params.has('auto')) run(sel.value);

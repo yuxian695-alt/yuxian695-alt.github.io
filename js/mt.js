@@ -2,13 +2,14 @@
 import * as webllm from '../vendor/web-llm/web-llm.js';
 import { cleanTranslation, letterCount, termsIn } from './text.js';
 
-// 可选的模型。mb 是大概的下载大小。chrf 是在 24 句课堂讲话上和参考译文的接近程度（越高越准，见 bench.html）。
+// 可选的模型。mb 是下载大小。括号里是在 GitHub 的苹果电脑（Chrome）上实测：24 句课堂讲话的 chrF（越高越准）和每句用时。
+// context：带上文接着算（Qwen3-4B 带上文快了将近一半、准确度不变；Qwen3.5-4B 带上文反而不准，所以不带）。
 export const MODELS = [
-  { key: 'std', label: '标准', base: 'Qwen3.5-2B', think: true, mb: 1060, desc: '推荐：准确和速度比较平衡' },
-  { key: 'best', label: '更准', base: 'Qwen3-4B', think: true, mb: 2260, desc: '最准，但下载更大、每句慢一些；iPad 内存紧时可能打不开' },
-  { key: 'small', label: '省内存', base: 'Qwen2.5-1.5B-Instruct', think: false, mb: 870, desc: '最小，前两个打不开时用；准确度低一些' },
-  { key: 'best35', label: '试验', base: 'Qwen3.5-4B', think: true, mb: 2500, desc: '试验中', hidden: true },
-];
+  { key: 'best', label: '推荐', base: 'Qwen3-4B', think: true, context: true, mb: 2260, desc: '准确，速度也够（实测 chrF 47.5，每句约 1.7 秒）' },
+  { key: 'max', label: '最准', base: 'Qwen3.5-4B', think: true, context: false, mb: 2370, desc: '最准，但每句要 4 秒左右，老师说得快时会排队（chrF 53.9）' },
+  { key: 'std', label: '更快', base: 'Qwen3.5-2B', think: true, context: true, mb: 1060, desc: '下载小一半、每句更快，但错得多一些（chrF 38.2，每句约 1.5 秒）' },
+  { key: 'small', label: '省内存', base: 'Qwen2.5-1.5B-Instruct', think: false, context: true, mb: 870, desc: '最小，前面几个打不开时用（chrF 38.4）' },
+]
 
 export const SYSTEM =
   '你是大学课堂的韩语→简体中文同声传译。把老师说的这句韩语翻译成自然、准确的简体中文。' +
@@ -155,7 +156,7 @@ export class Translator {
    */
   async translate(ko, { terms = [], onPartial, context = false } = {}) {
     if (!this.ready) throw new Error('模型还没加载好');
-    const useCtx = context && USE_CONTEXT;
+    const useCtx = context && USE_CONTEXT && this.model.context !== false;
     const content = userContent(ko, termsIn(ko, terms));
     const history = useCtx ? this.history : [];
     // 不带上文的这一次会把模型那边的上文冲掉：下次从短的开头算，比从头读一长串上文快
