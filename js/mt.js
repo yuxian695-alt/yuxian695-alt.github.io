@@ -2,16 +2,32 @@
 import * as webllm from '../vendor/web-llm/web-llm.js';
 import { cleanTranslation, letterCount, termsIn } from './text.js';
 
-// 可选的模型。mb 是大概的下载大小。
+// 可选的模型。mb 是大概的下载大小。chrf 是在 24 句课堂讲话上和参考译文的接近程度（越高越准，见 bench.html）。
 export const MODELS = [
-  { key: 'std', label: '标准', base: 'Qwen3.5-2B', think: true, mb: 1300, desc: '推荐：准确和速度平衡' },
-  { key: 'best', label: '更准', base: 'Qwen3-4B', think: true, mb: 2300, desc: '更准，但下载大、每句慢一些，iPad 内存紧时可能打不开' },
-  { key: 'fast', label: '更快', base: 'Qwen3.5-0.8B', think: true, mb: 550, desc: '最快、最小，准确度低一些' },
+  { key: 'std', label: '标准', base: 'Qwen3.5-2B', think: true, mb: 1300, desc: '推荐：准确和速度比较平衡' },
+  { key: 'best', label: '更准', base: 'Qwen3-4B', think: true, mb: 2300, desc: '最准，但下载更大、每句慢一些；iPad 内存紧时可能打不开' },
+  { key: 'small', label: '省内存', base: 'Qwen2.5-1.5B-Instruct', think: false, mb: 900, desc: '最小，前两个打不开时用；准确度低一些' },
 ];
 
 export const SYSTEM =
   '你是大学课堂的韩语→简体中文同声传译。把老师说的这句韩语翻译成自然、准确的简体中文。' +
   '只输出译文，不要解释，不要加引号或拼音。';
+
+// 给模型看 3 个例子（不在测试句里），在电脑上测下来能译得更准一些
+const SHOTS = [
+  ['자, 그럼 출석 부르고 시작하겠습니다.', '好，那我先点名，然后开始上课。'],
+  ['가격탄력성이 1보다 크면 탄력적이라고 합니다', '价格弹性大于1时，就叫作富有弹性。'],
+  ['이거 시험에 나오니까 잘 적어 두세요', '这个考试会考，大家好好记下来。'],
+];
+
+export function buildMessages(ko, hitTerms = []) {
+  let system = SYSTEM;
+  if (hitTerms.length) system += '\n这些词必须用指定译名：' + hitTerms.map((t) => `${t.source}＝${t.target}`).join('；');
+  const messages = [{ role: 'system', content: system }];
+  for (const [k, z] of SHOTS) messages.push({ role: 'user', content: k }, { role: 'assistant', content: z });
+  messages.push({ role: 'user', content: ko });
+  return messages;
+}
 
 export function modelIdFor(m, f16) {
   return `${m.base}-${f16 ? 'q4f16_1' : 'q4f32_1'}-MLC`;
@@ -63,7 +79,8 @@ export class Translator {
     const id = modelIdFor(model, f16);
     const cfg = { appConfig: this.appConfig(), initProgressCallback: (r) => onProgress?.(r) };
     // Safari 有的版本后台线程里没有 WebGPU：那就在页面里跑
-    const workerHasGPU = typeof WorkerNavigator !== 'undefined' && 'gpu' in WorkerNavigator.prototype;
+    const forceMain = new URLSearchParams(location.search).has('noworker');
+    const workerHasGPU = !forceMain && typeof WorkerNavigator !== 'undefined' && 'gpu' in WorkerNavigator.prototype;
     if (workerHasGPU) {
       const worker = new Worker(new URL('./mt-worker.js', import.meta.url), { type: 'module' });
       this.engine = await webllm.CreateWebWorkerMLCEngine(worker, id, cfg);
@@ -90,11 +107,8 @@ export class Translator {
   /** 翻译一句。onPartial(已经出来的那部分译文)。返回 {zh, ms}。 */
   async translate(ko, { terms = [], onPartial } = {}) {
     if (!this.ready) throw new Error('模型还没加载好');
-    const hit = termsIn(ko, terms);
-    let system = SYSTEM;
-    if (hit.length) system += '\n这些词必须用指定译名：' + hit.map((t) => `${t.source}＝${t.target}`).join('；');
     const req = {
-      messages: [{ role: 'system', content: system }, { role: 'user', content: ko }],
+      messages: buildMessages(ko, termsIn(ko, terms)),
       stream: true,
       temperature: 0,
       top_p: 0.01,

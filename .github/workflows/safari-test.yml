@@ -1,4 +1,4 @@
-name: Safari 实测
+name: 浏览器实测
 
 on:
   workflow_dispatch:
@@ -9,24 +9,36 @@ on:
         default: '["std"]'
 
 jobs:
-  safari:
-    name: Safari ${{ matrix.model }}
+  sizes:
+    name: 模型下载大小
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ci/model_sizes.py Qwen3.5-2B-q4f16_1-MLC Qwen3-4B-q4f16_1-MLC Qwen2.5-1.5B-Instruct-q4f16_1-MLC Qwen3.5-2B-q4f32_1-MLC Qwen3-4B-q4f32_1-MLC Qwen2.5-1.5B-Instruct-q4f32_1-MLC
+
+  browser:
+    name: ${{ matrix.browser }} ${{ matrix.model }} ${{ matrix.mode }}
     runs-on: macos-26
     timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models) }}
+        browser: [chrome]
+        mode: [worker, noworker]
+        include:
+          - browser: safari
+            model: std
+            mode: worker
     steps:
       - uses: actions/checkout@v4
       - name: 准备
         run: |
           sw_vers
-          system_profiler SPDisplaysDataType | head -20 || true
           sudo safaridriver --enable
           pip3 install --break-system-packages -q selenium || pip3 install -q selenium
           nohup python3 -m http.server 8000 >/tmp/http.log 2>&1 &
           sleep 2
           curl -sI http://localhost:8000/index.html | head -1
       - name: 测
-        run: python3 ci/safari_test.py "${{ matrix.model }}"
+        run: python3 ci/browser_test.py ${{ matrix.browser }} ${{ matrix.model }} ${{ matrix.mode }}
