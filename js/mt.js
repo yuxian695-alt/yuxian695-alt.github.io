@@ -7,6 +7,7 @@ export const MODELS = [
   { key: 'std', label: '标准', base: 'Qwen3.5-2B', think: true, mb: 1060, desc: '推荐：准确和速度比较平衡' },
   { key: 'best', label: '更准', base: 'Qwen3-4B', think: true, mb: 2260, desc: '最准，但下载更大、每句慢一些；iPad 内存紧时可能打不开' },
   { key: 'small', label: '省内存', base: 'Qwen2.5-1.5B-Instruct', think: false, mb: 870, desc: '最小，前两个打不开时用；准确度低一些' },
+  { key: 'best35', label: '试验', base: 'Qwen3.5-4B', think: true, mb: 2500, desc: '试验中', hidden: true },
 ];
 
 export const SYSTEM =

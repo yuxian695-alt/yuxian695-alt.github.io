@@ -338,13 +338,16 @@ $('termsSave').onclick = () => { store.set(termsKey(opts.course), $('termsText')
 
 // ---------- 翻译模型 ----------
 let loading = false;
-async function setupModel({ allowDownload = false } = {}) {
+const SMALLER = { best35: 'std', best: 'std', std: 'small' };
+
+async function setupModel({ allowDownload = false, fromBoot = false } = {}) {
   if (loading) return;
   const setup = $('setup');
   const text = $('setupText');
   const bar = $('setupBar');
   $('btnDownload').hidden = true;
   $('btnRetry').hidden = true;
+  $('btnSmaller').hidden = true;
   setup.hidden = false;
   gpu = gpu || (await probeGPU());
   if (!gpu.ok) {
@@ -360,6 +363,16 @@ async function setupModel({ allowDownload = false } = {}) {
     setMtStatus('翻译模型未下载');
     return;
   }
+  // 上次载入到一半页面就重新打开了：多半是 iPad 内存不够，Safari 把页面关掉了。别自动再试，免得一直崩。
+  const last = store.get('loadingModel', null);
+  if (fromBoot && have && last && last.key === model.key && last.cached && Date.now() - last.at < 7 * 86400e3) {
+    text.innerHTML = `<span class="err">上次载入“${model.label}”模型时页面被关掉重开了，可能是 iPad 内存不够。</span><br>可以先关掉其他标签页和 App 再试一次，或者换一个小一点的模型。`;
+    $('btnRetry').hidden = false;
+    if (SMALLER[model.key]) { $('btnSmaller').hidden = false; $('btnSmaller').textContent = `换成“${modelOf(SMALLER[model.key]).label}”模型`; }
+    setMtStatus('翻译模型没载入', true);
+    return;
+  }
+  store.set('loadingModel', { key: model.key, cached: have, at: Date.now() });
   loading = true;
   bar.hidden = false;
   bar.firstElementChild.style.width = '0%';
@@ -373,6 +386,7 @@ async function setupModel({ allowDownload = false } = {}) {
       const fetching = /fetch|下载|Fetching/i.test(r.text || '') && !have;
       text.textContent = (fetching ? `正在下载翻译模型 ${p}%` : `正在载入翻译模型 ${p}%`) + (fetching ? '（只下载这一次）' : '');
     });
+    store.set('loadingModel', null);
     setup.hidden = true;
     loadMs = Math.round(performance.now() - started);
     refreshMtStatus();
@@ -393,8 +407,10 @@ async function setupModel({ allowDownload = false } = {}) {
     let why = msg;
     if (/memory|OOM|Device was lost|lost/i.test(msg)) why = '内存不够。可以在“设置”里换“更快”的小模型，或者关掉其他标签页和 App 再试。';
     else if (/fetch|network|Failed to fetch|NetworkError/i.test(msg)) why = '下载断了（网络不稳）。点“再试一次”会接着下，已经下好的部分不用重下。';
+    store.set('loadingModel', null);
     text.innerHTML = `<span class="err">翻译模型没能准备好：</span>${why}<br><span class="hint">${escapeHtml(msg.slice(0, 200))}</span>`;
     $('btnRetry').hidden = false;
+    if (SMALLER[model.key]) { $('btnSmaller').hidden = false; $('btnSmaller').textContent = `换成“${modelOf(SMALLER[model.key]).label}”模型`; }
     setMtStatus('翻译模型出错', true);
     loadError = msg;
   } finally {
@@ -405,7 +421,15 @@ async function setupModel({ allowDownload = false } = {}) {
 let loadMs = 0;
 let loadError = '';
 $('btnDownload').onclick = () => { db.askPersist(); setupModel({ allowDownload: true }); };
-$('btnRetry').onclick = () => setupModel({ allowDownload: true });
+$('btnRetry').onclick = () => { store.set('loadingModel', null); setupModel({ allowDownload: true }); };
+$('btnSmaller').onclick = () => {
+  const next = SMALLER[opts.model];
+  if (!next) return;
+  opts.model = next;
+  store.set('model', next);
+  store.set('loadingModel', null);
+  setupModel();
+};
 
 function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -413,7 +437,7 @@ function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<
 $('btnSettings').onclick = async () => {
   const box = $('modelChoices');
   box.replaceChildren();
-  for (const m of MODELS) {
+  for (const m of MODELS.filter((x) => !x.hidden || x.key === opts.model)) {
     const have = gpu?.ok ? await translator.isDownloaded(m, gpu.f16) : false;
     const lab = document.createElement('label');
     lab.className = 'choice';
@@ -539,7 +563,7 @@ async function boot() {
   updateButtons();
   if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (!DEMO && !speechSupported()) setStatus('这个浏览器没有语音识别，请用 iPad 的 Safari 打开', 'bad');
-  await setupModel({ allowDownload: AUTO });
+  await setupModel({ allowDownload: AUTO, fromBoot: true });
   if (AUTO && DEMO) start();
 }
 

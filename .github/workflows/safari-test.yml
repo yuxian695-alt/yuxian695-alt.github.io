@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 ci/model_sizes.py Qwen3.5-2B-q4f16_1-MLC Qwen3-4B-q4f16_1-MLC Qwen2.5-1.5B-Instruct-q4f16_1-MLC Qwen3.5-2B-q4f32_1-MLC Qwen3-4B-q4f32_1-MLC Qwen2.5-1.5B-Instruct-q4f32_1-MLC
+      - run: python3 ci/model_sizes.py Qwen3.5-4B-q4f16_1-MLC Qwen3.5-2B-q4f16_1-MLC Qwen3-4B-q4f16_1-MLC Qwen2.5-1.5B-Instruct-q4f16_1-MLC Qwen3.5-2B-q4f32_1-MLC Qwen3-4B-q4f32_1-MLC Qwen2.5-1.5B-Instruct-q4f32_1-MLC
 
   browser:
     name: ${{ matrix.browser }} ${{ matrix.model }} ${{ matrix.mode }}
