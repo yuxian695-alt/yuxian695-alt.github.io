@@ -1,0 +1,32 @@
+name: Safari 实测
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: '要测的模型 key（JSON 数组）'
+        required: false
+        default: '["std"]'
+
+jobs:
+  safari:
+    name: Safari ${{ matrix.model }}
+    runs-on: macos-26
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 准备
+        run: |
+          sw_vers
+          system_profiler SPDisplaysDataType | head -20 || true
+          sudo safaridriver --enable
+          pip3 install --break-system-packages -q selenium || pip3 install -q selenium
+          nohup python3 -m http.server 8000 >/tmp/http.log 2>&1 &
+          sleep 2
+          curl -sI http://localhost:8000/index.html | head -1
+      - name: 测
+        run: python3 ci/safari_test.py "${{ matrix.model }}"

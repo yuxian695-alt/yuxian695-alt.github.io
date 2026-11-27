@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+<title>测速</title>
+<style>
+  body { overflow: auto; }
+  .wrap { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #summary { font-size: 20px; font-weight: 600; margin: 12px 0; }
+  #log { color: var(--muted); white-space: pre-wrap; font-size: 13px; }
+  select { font-size: 17px; padding: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>翻译测速</h1>
+  <p class="hint">在这台设备上翻 24 句课堂讲话，看每句要多久、和参考译文有多接近（chrF，越高越准）。模型没下载过的话会先下载。</p>
+  <p><select id="model"></select> <button id="go" class="primary">开始测</button> <a href="./">‹ 回到课堂同传</a></p>
+  <div id="prog" class="hint"></div>
+  <div id="summary"></div>
+  <pre id="log"></pre>
+  <table><tbody id="rows"></tbody></table>
+</div>
+<script type="module" src="js/bench.js"></script>
+</body>
+</html>

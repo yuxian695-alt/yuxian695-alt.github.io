@@ -1,5 +1,124 @@
 <!doctype html>
-<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="课堂同传">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14161b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
 <title>课堂同传</title>
-<style>body{font-family:-apple-system,system-ui,sans-serif;background:#111;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#ffb04a}</style>
-</head><body><p>课堂同传网页版正在准备中。</p></body></html>
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <div class="brand">课堂同传</div>
+    <input id="course" list="courseList" autocomplete="off" placeholder="课程名，比如：경제학원론">
+    <datalist id="courseList"></datalist>
+    <div class="grow"></div>
+    <span id="clock" class="clock" title="这节课已经过了多久">00:00</span>
+    <button id="btnTerms" class="ghost">术语表</button>
+    <button id="btnRecords" class="ghost">记录</button>
+    <button id="btnSettings" class="ghost">设置</button>
+  </header>
+
+  <section id="setup" class="setup" hidden>
+    <div id="setupText" class="setup-text"></div>
+    <div id="setupBar" class="progress" hidden><div></div></div>
+    <div class="setup-actions">
+      <button id="btnDownload" class="primary" hidden>下载翻译模型</button>
+      <button id="btnRetry" hidden>再试一次</button>
+    </div>
+  </section>
+
+  <main id="lines" class="lines" aria-live="polite">
+    <div id="empty" class="empty">
+      <p>点下面的 <b>开始听课</b>，把 iPad 放在能听清老师的地方。</p>
+      <p>韩语会一句一句出现在这里，下面跟着中文。点 ☆ 可以给重要的句子加星。</p>
+    </div>
+  </main>
+  <button id="jump" class="jump" hidden>↓ 回到最新</button>
+
+  <section id="now" class="now">
+    <div class="now-label">正在说</div>
+    <div class="now-body">
+      <div id="nowZh" class="now-zh"></div>
+      <div id="nowKo" class="now-ko"></div>
+    </div>
+  </section>
+
+  <footer class="controls">
+    <div id="status" class="status"><span id="statusDot" class="dot"></span><span id="statusText">还没开始</span></div>
+    <div id="mtStatus" class="mt-status"></div>
+    <div class="grow"></div>
+    <button id="btnEnd" class="ghost" disabled>结束本节</button>
+    <button id="btnStart" class="primary big">开始听课</button>
+  </footer>
+</div>
+
+<!-- 课堂记录 -->
+<div id="records" class="page" hidden>
+  <header class="bar">
+    <button id="recBack" class="ghost">‹ 返回</button>
+    <div class="brand">课堂记录</div>
+    <div class="grow"></div>
+  </header>
+  <div id="recList" class="rec-list"></div>
+</div>
+
+<div id="detail" class="page" hidden>
+  <header class="bar">
+    <button id="detBack" class="ghost">‹ 记录</button>
+    <div id="detTitle" class="brand"></div>
+    <div class="grow"></div>
+    <button id="detExport" class="ghost">导出</button>
+    <button id="detDelete" class="ghost danger">删除</button>
+  </header>
+  <div class="det-tools">
+    <input id="detSearch" type="search" placeholder="搜索（韩语或中文）">
+    <label class="check"><input id="detStar" type="checkbox"> 只看 ⭐</label>
+  </div>
+  <div id="detLines" class="lines det-lines"></div>
+</div>
+
+<dialog id="dlgTerms">
+  <form method="dialog">
+    <h2>术语表 <small id="termsCourse"></small></h2>
+    <p class="hint">每行一个：<code>韩语=中文</code>。比如 <code>수요=需求</code>、<code>한계효용=边际效用</code>。翻译时遇到这些词会用你给的译名。每门课各有一份。</p>
+    <textarea id="termsText" rows="12" spellcheck="false" placeholder="수요=需求&#10;공급=供给&#10;기회비용=机会成本"></textarea>
+    <div class="dlg-actions"><button value="cancel" class="ghost">取消</button><button id="termsSave" value="ok" class="primary">保存</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgSettings">
+  <form method="dialog">
+    <h2>设置</h2>
+    <fieldset>
+      <legend>翻译模型</legend>
+      <div id="modelChoices"></div>
+      <p class="hint" id="modelInfo"></p>
+    </fieldset>
+    <fieldset>
+      <legend>显示</legend>
+      <label class="row">字号 <input id="optFont" type="range" min="16" max="40" step="1"> <span id="optFontVal"></span></label>
+      <label class="check"><input id="optKo" type="checkbox"> 显示韩语原文</label>
+      <label class="check"><input id="optPreview" type="checkbox"> 老师还没说完时先给出预览译文</label>
+    </fieldset>
+    <fieldset>
+      <legend>这台 iPad 上的数据</legend>
+      <p class="hint" id="storageInfo"></p>
+      <button id="btnDeleteModel" type="button" class="ghost danger">删除已下载的翻译模型</button>
+    </fieldset>
+    <p class="hint">识别用的是 Safari 自带的语音识别（苹果提供，需要联网）。翻译在这台 iPad 上完成。课堂记录只存在这台 iPad 的浏览器里，不会上传。</p>
+    <div class="dlg-actions"><button value="ok" class="primary">好</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
