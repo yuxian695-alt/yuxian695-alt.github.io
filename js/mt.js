@@ -93,7 +93,14 @@ export class Translator {
   }
 
   appConfig() {
-    return { ...webllm.prebuiltAppConfig, model_list: webllm.prebuiltAppConfig.model_list };
+    // 模型的显卡程序用本站放好的那份（models/lib/），不去 raw.githubusercontent.com（国内常打不开）
+    const ours = new Set(MODELS.flatMap((m) => ['q4f16_1', 'q4f32_1'].map((q) => m.base + '-' + q + '-MLC')));
+    const model_list = webllm.prebuiltAppConfig.model_list.map((r) => {
+      if (!ours.has(r.model_id)) return r;
+      const file = r.model_lib.split('/').pop();
+      return { ...r, model_lib: new URL('../models/lib/' + file, import.meta.url).href };
+    });
+    return { ...webllm.prebuiltAppConfig, model_list };
   }
 
   async isDownloaded(model, f16) {
