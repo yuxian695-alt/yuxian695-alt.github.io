@@ -4,7 +4,7 @@ import { cleanTranslation, letterCount, termsIn } from './text.js';
 import { watchGPU } from './gpu-watch.js';
 
 /** 模型被系统卸掉了（显卡被收回）。 */
-export const isModelGone = (e) => /ModelNotLoaded|DeviceLost|Device was lost|not loaded/i.test(String((e && (e.name + ' ' + e.message)) || e));
+export const isModelGone = (e) => /ModelNotLoaded|DeviceLost|Device was lost|not loaded|already been disposed|disposed/i.test(String((e && (e.name + ' ' + e.message)) || e));
 
 // 可选的模型。mb 是下载大小。括号里是在 GitHub 的苹果电脑（Chrome）上实测：24 句课堂讲话的 chrF（越高越准）和每句用时。
 // context：带上文接着算（Qwen3-4B 带上文快了将近一半、准确度不变；Qwen3.5-4B 带上文反而不准，所以不带）。
