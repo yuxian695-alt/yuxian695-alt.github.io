@@ -1,7 +1,7 @@
 // 离线时也能打开页面（识别还是要联网）。先走网络拿最新版，断网时用上次存下的。
 // 翻译模型不在这里存，WebLLM 自己存在浏览器缓存里。
-const CACHE = 'shell-v3';
-const SHELL = ['./', 'index.html', 'app.css', 'js/app.js', 'js/text.js', 'js/stt.js', 'js/mt.js', 'js/mt-worker.js', 'js/db.js', 'js/demo.js', 'vendor/web-llm/web-llm.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png'];
+const CACHE = 'shell-v4';
+const SHELL = ['./', 'index.html', 'app.css', 'js/app.js', 'js/text.js', 'js/stt.js', 'js/mt.js', 'js/mt-worker.js', 'js/gpu-watch.js', 'js/db.js', 'js/demo.js', 'vendor/web-llm/web-llm.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

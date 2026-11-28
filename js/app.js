@@ -340,6 +340,31 @@ $('termsSave').onclick = () => { store.set(termsKey(opts.course), $('termsText')
 let loading = false;
 const SMALLER = { max: 'best', best: 'std', std: 'small' };
 
+// ---------- 模型被系统收回（多半是 iPad 内存紧张）：自动重新载入，第二次就建议换小模型 ----------
+let lostTimes = [];
+let lastLostAt = 0;
+function onModelGone(info) {
+  const now = Date.now();
+  if (now - lastLostAt < 8000) return; // 同一次的几条消息只处理一次
+  lastLostAt = now;
+  lostTimes = [...lostTimes.filter((t) => now - t < 15 * 60e3), now];
+  const detail = info && (info.reason || info.message) ? `${info.reason || ''} ${info.message || ''}`.trim() : '';
+  if (lostTimes.length >= 2 && SMALLER[opts.model]) {
+    const next = modelOf(SMALLER[opts.model]);
+    $('setup').hidden = false;
+    $('setupText').innerHTML = `<span class="err">翻译模型又被系统收回了，这台 iPad 的内存可能不够跑“${escapeHtml(modelOf(opts.model).label)}”模型。</span><br>建议换成“${escapeHtml(next.label)}”模型（${(next.mb / 1000).toFixed(1)} GB，第一次要下载）。没翻的句子换好后会自动补上。` + (detail ? `<br><span class="hint">${escapeHtml(detail.slice(0, 160))}</span>` : '');
+    $('btnSmaller').hidden = false;
+    $('btnSmaller').textContent = `换成“${next.label}”模型`;
+    $('btnRetry').hidden = false;
+    setMtStatus('翻译暂停：模型被系统收回', true);
+    return;
+  }
+  setMtStatus('翻译模型被系统收回了，正在重新载入…', true);
+  setTimeout(() => setupModel({ allowDownload: false }), 300);
+}
+translator.onGpuEvent = (info) => { if (info.type === 'lost') onModelGone(info); };
+queue.onModelGone = (e) => onModelGone({ reason: 'gone', message: String((e && e.message) || e).slice(0, 120) });
+
 async function setupModel({ allowDownload = false, fromBoot = false } = {}) {
   if (loading) return;
   const setup = $('setup');
@@ -390,6 +415,10 @@ async function setupModel({ allowDownload = false, fromBoot = false } = {}) {
     // 先翻一句热身：第一次要编译显卡程序，比较慢，别让老师的第一句等
     text.textContent = '翻译模型热身中…';
     try { await translator.translate('안녕하세요.'); } catch {}
+    if (!translator.ready) {
+      const g = translator.lastGpuEvent;
+      throw new Error('Device was lost' + (g ? `（${g.reason} ${g.message}）` : ''));
+    }
     setup.hidden = true;
     loadMs = Math.round(performance.now() - started);
     refreshMtStatus();
@@ -431,7 +460,8 @@ $('btnSmaller').onclick = () => {
   opts.model = next;
   store.set('model', next);
   store.set('loadingModel', null);
-  setupModel();
+  lostTimes = [];
+  setupModel({ allowDownload: true });
 };
 
 function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -570,7 +600,8 @@ async function boot() {
   if (AUTO && DEMO) start();
 }
 
-// 给自动测试看的
+// 给自动测试看的：模拟“显卡被系统收回、模型被卸掉”
+window.__simulateLost = async () => { try { await translator.engine.unload(); } catch {} translator._gpuEvent({ type: 'lost', reason: 'test', message: 'simulated' }); };
 window.__state = () => ({
   ready: translator.ready, inWorker: translator.inWorker, modelId: translator.modelId, gpu, loadMs, loadError,
   listening, lines: session?.lines || [], timings,

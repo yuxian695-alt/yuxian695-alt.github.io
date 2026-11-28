@@ -1,6 +1,10 @@
 // 本机翻译：用 WebGPU 在 iPad 上跑一个小语言模型（WebLLM）。模型第一次用时下载一次，以后从本机读。
 import * as webllm from '../vendor/web-llm/web-llm.js';
 import { cleanTranslation, letterCount, termsIn } from './text.js';
+import { watchGPU } from './gpu-watch.js';
+
+/** 模型被系统卸掉了（显卡被收回）。 */
+export const isModelGone = (e) => /ModelNotLoaded|DeviceLost|Device was lost|not loaded/i.test(String((e && (e.name + ' ' + e.message)) || e));
 
 // 可选的模型。mb 是下载大小。括号里是在 GitHub 的苹果电脑（Chrome）上实测：24 句课堂讲话的 chrF（越高越准）和每句用时。
 // context：带上文接着算（Qwen3-4B 带上文快了将近一半、准确度不变；Qwen3.5-4B 带上文反而不准，所以不带）。
@@ -112,10 +116,24 @@ export class Translator {
   }
 
   /** 加载模型。onProgress({progress: 0..1, text})。 */
+  /** 显卡被收回时调用 onGpuEvent({type:'lost'|'error', reason, message})。 */
+  _gpuEvent(info) {
+    if (info.type === 'lost') this.ready = false;
+    this.lastGpuEvent = info;
+    this.onGpuEvent?.(info);
+  }
+
   async load(model, f16, onProgress) {
     await this.unload();
     const id = modelIdFor(model, f16);
-    const cfg = { appConfig: this.appConfig(), initProgressCallback: (r) => onProgress?.(r) };
+    watchGPU((info) => this._gpuEvent(info)); // 在页面里跑时
+    const cfg = {
+      appConfig: this.appConfig(),
+      initProgressCallback: (r) => {
+        if (typeof r?.text === 'string' && r.text.startsWith('__gpu__')) { this._gpuEvent(JSON.parse(r.text.slice(7))); return; }
+        onProgress?.(r);
+      },
+    };
     // Safari 有的版本后台线程里没有 WebGPU：那就在页面里跑
     const forceMain = new URLSearchParams(location.search).has('noworker');
     this.engine = null;
@@ -253,7 +271,14 @@ export class TranslateQueue {
       // 预览被新句子打断时，结果不要
       if (!(job.preview && this.finals.length)) job.onDone?.(r);
     } catch (e) {
-      job.onError?.(e);
+      if (isModelGone(e)) {
+        // 模型被系统卸掉了：这句放回队首，等重新载入后再翻
+        this.tr.ready = false;
+        if (!job.preview) this.finals.unshift(job);
+        this.onModelGone?.(e);
+      } else {
+        job.onError?.(e);
+      }
     } finally {
       this.running = null;
       setTimeout(() => this.pump(), 0);

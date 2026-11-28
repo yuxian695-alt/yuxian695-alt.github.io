@@ -71,6 +71,11 @@ try:
 
     # 模拟一节课。没显卡时只测识别→断句→记录这一段（Safari 的 JS 兼容性）
     driver.get(BASE + f"index.html?demo&auto&model={key}{extra}")
+    if "simlost" in mode:
+        # 第 4 句出来后模拟模型被系统卸掉，看后面的句子能不能自动恢复翻译
+        wait("window.__state && window.__state().lines.length >= 4", 8 * 60, 5, "''")
+        js("window.__simulateLost()")
+        print("SIMULATED LOST at", js("return window.__state().lines.length"), flush=True)
     wait("window.__state && window.__state().lines.length >= 12 && window.__state().lines.every(l => l.zh || !window.__state().ready)", 8 * 60, 10,
          "window.__state ? window.__state().lines.length + ' lines, ready=' + window.__state().ready : ''")
     time.sleep(5)
