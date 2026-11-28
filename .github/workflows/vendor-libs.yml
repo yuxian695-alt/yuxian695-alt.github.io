@@ -1,0 +1,39 @@
+name: 把模型程序放到本站
+
+# 模型的显卡程序（.wasm）默认在 raw.githubusercontent.com，国内常常打不开。
+# 这里把要用的几个下载下来放进本站 models/lib/，和网页同一个网址，哪里能打开网页就能下载。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 下载
+        run: |
+          set -e
+          base=$(grep -o 'const modelLibURLPrefix = "[^"]*"' vendor/web-llm/web-llm.js | cut -d'"' -f2)
+          ver=$(grep -o 'const modelVersion = "[^"]*"' vendor/web-llm/web-llm.js | cut -d'"' -f2)
+          mkdir -p models/lib
+          for f in Qwen3-4B-q4f16_1_cs1k Qwen3-4B-q4f32_1_cs1k Qwen3.5-4B-q4f16_1_cs1k Qwen3.5-4B-q4f32_1_cs1k Qwen3.5-2B-q4f16_1_cs1k Qwen3.5-2B-q4f32_1_cs1k Qwen2-1.5B-Instruct-q4f16_1_cs1k Qwen2-1.5B-Instruct-q4f32_1_cs1k; do
+            curl -fsSL --retry 3 -o "models/lib/$f-webgpu.wasm" "$base$ver/$f-webgpu.wasm"
+          done
+          ls -la models/lib
+      - name: 看看国内镜像能不能用（hf-mirror.com，跨域）
+        run: |
+          for host in huggingface.co hf-mirror.com; do
+            echo "== $host"
+            curl -sI -H 'Origin: https://yuxian695-alt.github.io' "https://$host/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/mlc-chat-config.json" | grep -iE '^HTTP|access-control-allow-origin|^location' || true
+            curl -sIL -H 'Origin: https://yuxian695-alt.github.io' "https://$host/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/params_shard_0.bin" | grep -iE '^HTTP|access-control-allow-origin|^location|content-length' || true
+          done
+      - name: 提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models/lib
+          git diff --cached --quiet || git commit -m "把模型显卡程序放到本站（国内也能下载）"
+          git push
